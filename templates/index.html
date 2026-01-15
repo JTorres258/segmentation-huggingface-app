@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLO11 Real-Time Segmentation</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { margin-bottom: 20px; }
+        .container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .video-box {
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            width: 640px;
+            height: 480px;
+            background: #000;
+        }
+        img { width: 100%; height: 100%; object-fit: contain; }
+        .controls {
+            background: #2d2d2d;
+            padding: 20px;
+            border-radius: 8px;
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        label { font-weight: bold; margin-bottom: 5px; display: block; }
+        select, button {
+            width: 100%;
+            padding: 10px;
+            background: #444;
+            border: none;
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        select:hover, button:hover { background: #555; }
+        button.active { background: #0078d4; }
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            background: #333;
+            border-radius: 4px;
+            font-size: 0.9em;
+            min-height: 20px;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 2s linear infinite;
+            display: none;
+            margin: 0 auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <h1>YOLO11 Instance Segmentation</h1>
+
+    <div class="container">
+        <div class="video-box">
+            <img src="/video_feed" alt="Video Stream">
+        </div>
+
+        <div class="controls">
+            <div>
+                <label for="device">Device</label>
+                <select id="device" onchange="updateOptions()">
+                    <option value="cpu" {% if current_device == 'cpu' %}selected{% endif %}>CPU</option>
+                    <option value="cuda" {% if current_device == 'cuda' %}selected{% endif %}>GPU (CUDA)</option>
+                </select>
+            </div>
+
+            <div id="quant-group" style="opacity: 0.5; pointer-events: none;">
+                <label for="quantization">TensorRT Precision</label>
+                <select id="quantization">
+                    <option value="none">None (Standard PyTorch)</option>
+                    <option value="fp32">FP32 (Engine)</option>
+                    <option value="fp16">FP16 (Half)</option>
+                    <option value="int8">INT8</option>
+                </select>
+            </div>
+
+            <button onclick="applySettings()">Apply Settings</button>
+            
+            <div class="loader" id="loader"></div>
+            <div class="status" id="status-msg">Ready</div>
+        </div>
+    </div>
+
+    <script>
+        function updateOptions() {
+            const device = document.getElementById('device').value;
+            const quantGroup = document.getElementById('quant-group');
+            
+            if (device === 'cuda') {
+                quantGroup.style.opacity = '1';
+                quantGroup.style.pointerEvents = 'auto';
+            } else {
+                quantGroup.style.opacity = '0.5';
+                quantGroup.style.pointerEvents = 'none';
+                document.getElementById('quantization').value = 'none';
+            }
+        }
+
+        async function applySettings() {
+            const device = document.getElementById('device').value;
+            const quant = document.getElementById('quantization').value;
+            const statusFn = document.getElementById('status-msg');
+            const loader = document.getElementById('loader');
+
+            statusFn.innerText = "Switching model... This may take time (Exporting if needed).";
+            statusFn.style.color = "yellow";
+            loader.style.display = "block";
+
+            try {
+                const response = await fetch('/set_mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ device: device, quantization: quant })
+                });
+                
+                const result = await response.json();
+                loader.style.display = "none";
+                
+                if (result.success) {
+                    statusFn.innerText = result.message;
+                    statusFn.style.color = "lightgreen";
+                } else {
+                    statusFn.innerText = "Error: " + result.message;
+                    statusFn.style.color = "lightcoral";
+                }
+            } catch (e) {
+                loader.style.display = "none";
+                statusFn.innerText = "Network Error";
+                statusFn.style.color = "red";
+            }
+        }
+
+        // Init UI state
+        updateOptions();
+    </script>
+</body>
+</html>
